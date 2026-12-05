@@ -1,0 +1,33 @@
+# CI pipeline to boot Express and run Playwright API tests automatically
+name: API Regression Suite
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  api-tests:
+    runs-on: ubuntu-latest
+
+    env:
+      PORT: "3000"
+      NODE_ENV: test
+      JWT_SECRET: ci-test-secret
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Run Playwright API regression suite
+        run: npm test

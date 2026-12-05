@@ -1,0 +1,45 @@
+import crypto from "crypto";
+import { db } from "../data/seed-store.js";
+
+export function enforceIdempotency(req, res, next) {
+    const key = req.headers["idempotency-key"];
+    if (!key) {
+        return res.status(400).json({
+            status: "error",
+            code: "MISSING_IDEMPOTENCY_KEY",
+            message: "Idempotency-Key header is required for payment requests."
+        });
+    }
+
+    const bodyHash = crypto
+        .createHash("sha256")
+        .update(JSON.stringify(req.body || {}))
+        .digest("hex");
+
+    const cached = db.idempotencyCache[key];
+    if (cached) {
+        if (cached.bodyHash !== bodyHash) {
+            return res.status(409).json({
+                status: "error",
+                code: "IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_BODY",
+                message: "Idempotency-Key was already used with a different payment amount or payload."
+            });
+        }
+        return res.status(cached.statusCode).json({
+            ...cached.responseBody,
+            idempotentReplay: true
+        });
+    }
+
+    const originalJson = res.json.bind(res);
+    res.json = (payload) => {
+        db.idempotencyCache[key] = {
+            bodyHash,
+            statusCode: res.statusCode,
+            responseBody: payload
+        };
+        return originalJson(payload);
+    };
+
+    next();
+}

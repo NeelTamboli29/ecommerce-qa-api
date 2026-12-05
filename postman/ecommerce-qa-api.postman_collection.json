@@ -1,0 +1,551 @@
+{
+  "info": {
+    "_postman_id": "a7b8c9d0-1122-4334-8556-77889900aabb",
+    "name": "E-Commerce QA API",
+    "description": "Ready-to-import Postman collection for all E-Commerce endpoints (ECOM-01 to ECOM-09) and QA utility endpoints (/health, /test/reset, /test/simulate).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000/api/v1",
+      "type": "string"
+    },
+    {
+      "key": "buyerToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "opsToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "idempotencyKey",
+      "value": "postman-idem-001",
+      "type": "string"
+    },
+    {
+      "key": "webhookSignature",
+      "value": "sha256=9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "QA Utilities",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/health"
+          }
+        },
+        {
+          "name": "Reset Database",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"seedProfile\": \"default_regression\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/test/reset"
+          }
+        },
+        {
+          "name": "Simulate Error & Latency",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/test/simulate?status=503&delayMs=200&retryAfterSec=5"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Auth & Profile",
+      "item": [
+        {
+          "name": "Sign Up (Create Account)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (pm.response.code === 201 && res?.data?.accessToken) {",
+                  "  pm.collectionVariables.set(\"buyerToken\", res.data.accessToken);",
+                  "  if (pm.environment.name) pm.environment.set(\"buyerToken\", res.data.accessToken);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Neel Tamboli\",\n  \"email\": \"neel@storefront.test\",\n  \"password\": \"NeelPassword@2026\",\n  \"phone\": \"+91-9876543210\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/ecommerce/auth/signup"
+          }
+        },
+        {
+          "name": "ECOM-01 Login (Buyer)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (pm.response.code === 200 && res?.data?.accessToken) {",
+                  "  pm.collectionVariables.set(\"buyerToken\", res.data.accessToken);",
+                  "  if (pm.environment.name) pm.environment.set(\"buyerToken\", res.data.accessToken);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"buyer@storefront.test\",\n  \"password\": \"BuyerPassword@2026\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/ecommerce/auth/login"
+          }
+        },
+        {
+          "name": "ECOM-01 Login (Store Ops)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (pm.response.code === 200 && res?.data?.accessToken) {",
+                  "  pm.collectionVariables.set(\"opsToken\", res.data.accessToken);",
+                  "  if (pm.environment.name) pm.environment.set(\"opsToken\", res.data.accessToken);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"ops.lead@storefront.test\",\n  \"password\": \"StrongPassword@2026\",\n  \"roleScope\": \"store_ops\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/ecommerce/auth/login"
+          }
+        },
+        {
+          "name": "Get Profile",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{buyerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/ecommerce/profile"
+          }
+        },
+        {
+          "name": "Update Profile",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{buyerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Neel T (Updated)\",\n  \"phone\": \"+91-9999988888\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/ecommerce/profile"
+          }
+        },
+        {
+          "name": "Remove Profile",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{buyerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/ecommerce/profile"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Catalog, Cart & Checkout (ECOM-02 to ECOM-04)",
+      "item": [
+        {
+          "name": "ECOM-02 Search & Filter Products",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{buyerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/ecommerce/products?q=keyboard&category=peripherals&sort=-price&page=1&limit=10"
+          }
+        },
+        {
+          "name": "ECOM-03 Reserve Cart Stock",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{buyerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cartId\": \"CRT-5520\",\n  \"sku\": \"KB-LITE-65-WHT\",\n  \"quantity\": 1,\n  \"expectedStockVersion\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/ecommerce/cart/reserve"
+          }
+        },
+        {
+          "name": "ECOM-04 Calculate Checkout (Intra-State GJ)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{buyerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cartId\": \"CRT-5520\",\n  \"couponCode\": \"SAVE15\",\n  \"shippingAddress\": {\n    \"state\": \"GJ\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/ecommerce/checkout/calculate"
+          }
+        },
+        {
+          "name": "ECOM-04 Calculate Checkout (Inter-State MH)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{buyerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cartId\": \"CRT-5520\",\n  \"couponCode\": \"SAVE15\",\n  \"shippingAddress\": {\n    \"state\": \"MH\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/ecommerce/checkout/calculate"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Payments & Webhooks (ECOM-05 to ECOM-06)",
+      "item": [
+        {
+          "name": "ECOM-05 Create Idempotent Payment",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{buyerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": \"ORD-2026-8841\",\n  \"amount\": 10030.0,\n  \"currency\": \"INR\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/ecommerce/payments"
+          }
+        },
+        {
+          "name": "ECOM-06 Receive Payment Webhook",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const raw = pm.request.body?.raw || \"{}\";",
+                  "const canonical = JSON.stringify(JSON.parse(raw));",
+                  "const sig = \"sha256=\" + CryptoJS.HmacSHA256(canonical, \"whsec_ecommerce_test_2026\").toString(CryptoJS.enc.Hex);",
+                  "pm.collectionVariables.set(\"webhookSignature\", sig);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Webhook-Signature",
+                "value": "{{webhookSignature}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventId\": \"evt_2026_001\",\n  \"type\": \"payment.captured\",\n  \"data\": {\n    \"orderId\": \"ORD-2026-8841\",\n    \"paymentId\": \"PAY-100001\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/ecommerce/webhooks/payment"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Store Ops (ECOM-07 to ECOM-09)",
+      "item": [
+        {
+          "name": "ECOM-07 Transition Order Status",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{opsToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetStatus\": \"SHIPPED\",\n  \"trackingNumber\": \"BD-12345\",\n  \"carrier\": \"BlueDart\",\n  \"notes\": \"Dispatched from warehouse\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/ecommerce/orders/ORD-2026-8841/status"
+          }
+        },
+        {
+          "name": "ECOM-08 Bulk Import / Upsert Products",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{opsToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"sku\": \"KB-PRO-RGB-BLK\",\n      \"name\": \"Tactile Pro 75% Mechanical Keyboard (Updated)\",\n      \"price\": 159.99,\n      \"stock\": 45\n    },\n    {\n      \"sku\": \"USB-C-HUB-7IN1\",\n      \"name\": \"7-in-1 USB-C Hub\",\n      \"category\": \"accessories\",\n      \"price\": 39.99,\n      \"stock\": 50\n    },\n    {\n      \"sku\": \"BAD-ITEM\",\n      \"name\": \"Invalid Negative Price\",\n      \"price\": -10\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/ecommerce/products/bulk"
+          }
+        },
+        {
+          "name": "ECOM-09 Export Orders CSV",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{opsToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/ecommerce/orders/export?status=PACKED&from=2026-11-01&to=2026-12-31"
+          }
+        }
+      ]
+    }
+  ]
+}
