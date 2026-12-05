@@ -1,0 +1,21 @@
+$kind: http-request
+url: "{{baseUrl}}/ecommerce/checkout/calculate"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "cartId": "CRT-5520",
+      "couponCode": "SAVE15",
+      "shippingAddress": {
+        "state": "GJ"
+      }
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{buyerToken}}"
+settings: {}
+order: 3000

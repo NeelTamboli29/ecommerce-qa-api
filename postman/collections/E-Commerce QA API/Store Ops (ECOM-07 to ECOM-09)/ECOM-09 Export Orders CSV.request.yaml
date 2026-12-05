@@ -1,0 +1,13 @@
+$kind: http-request
+url: "{{baseUrl}}/ecommerce/orders/export?status=PACKED&from=2026-11-01&to=2026-12-31"
+method: GET
+queryParams:
+  status: PACKED
+  from: 2026-11-01
+  to: 2026-12-31
+auth:
+  type: bearer
+  credentials:
+    token: "{{opsToken}}"
+settings: {}
+order: 3000

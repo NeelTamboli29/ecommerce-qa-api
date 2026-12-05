@@ -1,0 +1,20 @@
+$kind: http-request
+url: "{{baseUrl}}/ecommerce/cart/reserve"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "cartId": "CRT-5520",
+      "sku": "KB-LITE-65-WHT",
+      "quantity": 1,
+      "expectedStockVersion": 5
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{buyerToken}}"
+settings: {}
+order: 2000

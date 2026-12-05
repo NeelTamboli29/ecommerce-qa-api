@@ -1,0 +1,20 @@
+$kind: http-request
+url: "{{baseUrl}}/ecommerce/orders/ORD-2026-8841/status"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "targetStatus": "SHIPPED",
+      "trackingNumber": "BD-12345",
+      "carrier": "BlueDart",
+      "notes": "Dispatched from warehouse"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{opsToken}}"
+settings: {}
+order: 1000

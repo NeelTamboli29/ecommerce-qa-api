@@ -1,0 +1,6 @@
+name: Globals
+values:
+  - key: baseUrl
+    value: http://localhost:3000/api/v1
+    type: default
+    enabled: true

@@ -1,0 +1,37 @@
+$kind: http-request
+name: ECOM-08 Bulk Import / Upsert Products
+url: "{{baseUrl}}/ecommerce/products/bulk"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "items": [
+        {
+          "sku": "KB-PRO-RGB-BLK",
+          "name": "Tactile Pro 75% Mechanical Keyboard (Updated)",
+          "price": 159.99,
+          "stock": 45
+        },
+        {
+          "sku": "USB-C-HUB-7IN1",
+          "name": "7-in-1 USB-C Hub",
+          "category": "accessories",
+          "price": 39.99,
+          "stock": 50
+        },
+        {
+          "sku": "BAD-ITEM",
+          "name": "Invalid Negative Price",
+          "price": -10
+        }
+      ]
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{opsToken}}"
+settings: {}
+order: 2000

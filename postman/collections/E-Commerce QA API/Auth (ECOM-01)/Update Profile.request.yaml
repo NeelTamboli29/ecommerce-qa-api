@@ -1,0 +1,18 @@
+$kind: http-request
+url: "{{baseUrl}}/ecommerce/profile"
+method: PATCH
+headers:
+  Content-Type: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{buyerToken}}"
+body:
+  type: json
+  content: |-
+    {
+      "name": "Neel T (Updated)",
+      "phone": "+91-9999988888"
+    }
+settings: {}
+order: 4000

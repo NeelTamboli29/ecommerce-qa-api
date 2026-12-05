@@ -1,0 +1,23 @@
+$kind: http-request
+url: "{{baseUrl}}/ecommerce/auth/login"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "buyer@storefront.test",
+      "password": "BuyerPassword@2026"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const res = pm.response.json();
+      if (pm.response.code === 200 && res?.data?.accessToken) {
+        pm.collectionVariables.set("buyerToken", res.data.accessToken);
+        if (pm.environment.name) pm.environment.set("buyerToken", res.data.accessToken);
+      }
+    language: text/javascript
+settings: {}
+order: 1000

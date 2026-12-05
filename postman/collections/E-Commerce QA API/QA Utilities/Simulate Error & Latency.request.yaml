@@ -1,0 +1,9 @@
+$kind: http-request
+url: "{{baseUrl}}/test/simulate?status=503&delayMs=200&retryAfterSec=5"
+method: GET
+queryParams:
+  status: "503"
+  delayMs: "200"
+  retryAfterSec: "5"
+settings: {}
+order: 3000

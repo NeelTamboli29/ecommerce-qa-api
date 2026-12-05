@@ -1,0 +1,5 @@
+workspace:
+  id: 4f5a5a31-34e4-429b-8348-3ee469f8c887
+cloudResources:
+  collections:
+    ../postman/collections/E-Commerce QA API: 60742115-9cba74d6-6fc7-4499-a083-4346b2ff1315

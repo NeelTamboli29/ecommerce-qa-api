@@ -1,7 +1,7 @@
 import express from "express";
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
-import { db } from "../data/seed-store.js";
+import { sqlite } from "../data/seed-store.js";
 import { authenticate, requireRole, JWT_SECRET } from "../middleware/auth-middleware.js";
 import { enforceIdempotency } from "../middleware/idempotency-middleware.js";
 
@@ -11,6 +11,14 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function normalizeEmail(email) {
     return typeof email === "string" ? email.trim().toLowerCase() : "";
+}
+
+function hydrateUser(row) {
+    if (!row) return null;
+    return {
+        ...row,
+        permissions: JSON.parse(row.permissions || "[]")
+    };
 }
 
 function toPublicProfile(user) {
@@ -50,7 +58,8 @@ router.post("/auth/signup", (req, res) => {
         });
     }
 
-    if (db.users.some((u) => u.email.toLowerCase() === normalizedEmail)) {
+    const existing = sqlite.prepare("SELECT userId FROM users WHERE email = ?").get(normalizedEmail);
+    if (existing) {
         return res.status(409).json({
             status: "error",
             code: "EMAIL_ALREADY_EXISTS",
@@ -59,7 +68,7 @@ router.post("/auth/signup", (req, res) => {
     }
 
     const newUser = {
-        userId: `USR-${crypto.randomInt(2000, 9999)}`,
+        userId: `USR-${crypto.randomInt(2000, 99999)}`,
         name: typeof name === "string" ? name.trim() : "",
         email: normalizedEmail,
         password,
@@ -67,7 +76,18 @@ router.post("/auth/signup", (req, res) => {
         role: "customer",
         permissions: ["cart:write", "orders:read"]
     };
-    db.users.push(newUser);
+
+    sqlite
+        .prepare("INSERT INTO users (userId, name, email, password, phone, role, permissions) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        .run(
+            newUser.userId,
+            newUser.name,
+            newUser.email,
+            newUser.password,
+            newUser.phone,
+            newUser.role,
+            JSON.stringify(newUser.permissions)
+        );
 
     res.status(201).json({
         status: "success",
@@ -82,7 +102,9 @@ router.post("/auth/signup", (req, res) => {
 router.post("/auth/login", (req, res) => {
     const { email, password, roleScope } = req.body || {};
     const normalizedEmail = normalizeEmail(email);
-    const user = db.users.find((u) => u.email.toLowerCase() === normalizedEmail && u.password === password);
+    const user = hydrateUser(
+        sqlite.prepare("SELECT * FROM users WHERE email = ? AND password = ?").get(normalizedEmail, password ?? "")
+    );
 
     if (!user) {
         return res.status(401).json({
@@ -113,7 +135,7 @@ router.post("/auth/login", (req, res) => {
 
 // [ECOM-11] Get Authenticated User Profile
 router.get("/profile", authenticate, (req, res) => {
-    const user = db.users.find((u) => u.userId === req.user.userId);
+    const user = hydrateUser(sqlite.prepare("SELECT * FROM users WHERE userId = ?").get(req.user.userId));
     if (!user) {
         return res.status(404).json({
             status: "error",
@@ -130,7 +152,7 @@ router.get("/profile", authenticate, (req, res) => {
 
 // [ECOM-12] Update Authenticated User Profile
 router.patch("/profile", authenticate, (req, res) => {
-    const user = db.users.find((u) => u.userId === req.user.userId);
+    const user = hydrateUser(sqlite.prepare("SELECT * FROM users WHERE userId = ?").get(req.user.userId));
     if (!user) {
         return res.status(404).json({
             status: "error",
@@ -148,6 +170,7 @@ router.patch("/profile", authenticate, (req, res) => {
         });
     }
 
+    let nextEmail = user.email;
     if (email !== undefined) {
         const normalizedEmail = normalizeEmail(email);
         if (!EMAIL_REGEX.test(normalizedEmail)) {
@@ -157,7 +180,9 @@ router.patch("/profile", authenticate, (req, res) => {
                 message: "Invalid email format."
             });
         }
-        const duplicate = db.users.some((u) => u.userId !== user.userId && u.email.toLowerCase() === normalizedEmail);
+        const duplicate = sqlite
+            .prepare("SELECT userId FROM users WHERE email = ? AND userId != ?")
+            .get(normalizedEmail, user.userId);
         if (duplicate) {
             return res.status(409).json({
                 status: "error",
@@ -165,9 +190,10 @@ router.patch("/profile", authenticate, (req, res) => {
                 message: "Another account is already using this email."
             });
         }
-        user.email = normalizedEmail;
+        nextEmail = normalizedEmail;
     }
 
+    let nextPassword = user.password;
     if (password !== undefined) {
         if (typeof password !== "string" || password.length < 6) {
             return res.status(400).json({
@@ -176,16 +202,22 @@ router.patch("/profile", authenticate, (req, res) => {
                 message: "Password must be at least 6 characters."
             });
         }
-        user.password = password;
+        nextPassword = password;
     }
 
-    if (name !== undefined) user.name = typeof name === "string" ? name.trim() : "";
-    if (phone !== undefined) user.phone = typeof phone === "string" ? phone.trim() : null;
+    const nextName = name !== undefined ? (typeof name === "string" ? name.trim() : "") : user.name;
+    const nextPhone = phone !== undefined ? (typeof phone === "string" ? phone.trim() : null) : user.phone;
+
+    sqlite
+        .prepare("UPDATE users SET name = ?, email = ?, phone = ?, password = ? WHERE userId = ?")
+        .run(nextName, nextEmail, nextPhone, nextPassword, user.userId);
+
+    const updatedUser = hydrateUser(sqlite.prepare("SELECT * FROM users WHERE userId = ?").get(user.userId));
 
     res.json({
         status: "success",
         data: {
-            ...toPublicProfile(user),
+            ...toPublicProfile(updatedUser),
             updatedAt: new Date().toISOString()
         }
     });
@@ -193,8 +225,8 @@ router.patch("/profile", authenticate, (req, res) => {
 
 // [ECOM-13] Remove Authenticated User Profile
 router.delete("/profile", authenticate, (req, res) => {
-    const idx = db.users.findIndex((u) => u.userId === req.user.userId);
-    if (idx === -1) {
+    const user = sqlite.prepare("SELECT userId, email FROM users WHERE userId = ?").get(req.user.userId);
+    if (!user) {
         return res.status(404).json({
             status: "error",
             code: "USER_NOT_FOUND",
@@ -202,13 +234,14 @@ router.delete("/profile", authenticate, (req, res) => {
         });
     }
 
-    const [removed] = db.users.splice(idx, 1);
+    sqlite.prepare("DELETE FROM users WHERE userId = ?").run(user.userId);
+
     res.json({
         status: "success",
         message: "User profile removed successfully.",
         data: {
-            userId: removed.userId,
-            email: removed.email
+            userId: user.userId,
+            email: user.email
         }
     });
 });
@@ -234,7 +267,8 @@ router.get("/products", authenticate, (req, res) => {
         });
     }
 
-    let results = db.products.filter((item) => {
+    const allProducts = sqlite.prepare("SELECT * FROM products").all();
+    let results = allProducts.filter((item) => {
         const matchesQuery = !q || item.name.toLowerCase().includes(q.toLowerCase()) || item.sku.toLowerCase().includes(q.toLowerCase());
         const matchesCategory = !category || item.category === category;
         const matchesMin = minPrice === undefined || item.price >= Number(minPrice);
@@ -259,7 +293,7 @@ router.get("/products", authenticate, (req, res) => {
 
 // [ECOM-03] Reserve Cart Stock with Optimistic Lock
 router.post("/cart/reserve", authenticate, (req, res) => {
-    const { cartId, sku, quantity, expectedStockVersion } = req.body;
+    const { cartId, sku, quantity, expectedStockVersion } = req.body || {};
 
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10) {
         return res.status(422).json({
@@ -269,12 +303,18 @@ router.post("/cart/reserve", authenticate, (req, res) => {
         });
     }
 
-    const product = db.products.find((p) => p.sku === sku);
+    const product = sqlite.prepare("SELECT * FROM products WHERE sku = ?").get(sku ?? "");
     if (!product) {
         return res.status(404).json({ status: "error", code: "PRODUCT_NOT_FOUND", message: `SKU ${sku} not found.` });
     }
 
-    if (product.availableStock < quantity || product.stockVersion !== expectedStockVersion) {
+    const updateResult = sqlite
+        .prepare(
+            "UPDATE products SET availableStock = availableStock - ?, stockVersion = stockVersion + 1 WHERE sku = ? AND stockVersion = ? AND availableStock >= ?"
+        )
+        .run(quantity, sku, expectedStockVersion ?? -1, quantity);
+
+    if (updateResult.changes === 0) {
         return res.status(409).json({
             status: "error",
             code: "INVENTORY_CONFLICT",
@@ -282,34 +322,49 @@ router.post("/cart/reserve", authenticate, (req, res) => {
         });
     }
 
-    product.availableStock -= quantity;
-    product.stockVersion += 1;
-
+    const updatedProduct = sqlite.prepare("SELECT * FROM products WHERE sku = ?").get(sku);
     const reservation = {
         reservationId: `RSV-${Math.floor(10000 + Math.random() * 90000)}`,
         cartId,
         sku,
         reservedQty: quantity,
-        remainingAvailableStock: product.availableStock,
-        stockVersion: product.stockVersion,
+        remainingAvailableStock: updatedProduct.availableStock,
+        stockVersion: updatedProduct.stockVersion,
         expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString()
     };
-    db.reservations.push(reservation);
+
+    sqlite
+        .prepare(
+            "INSERT INTO reservations (reservationId, cartId, sku, reservedQty, remainingAvailableStock, stockVersion, expiresAt) VALUES (?, ?, ?, ?, ?, ?, ?)"
+        )
+        .run(
+            reservation.reservationId,
+            reservation.cartId,
+            reservation.sku,
+            reservation.reservedQty,
+            reservation.remainingAvailableStock,
+            reservation.stockVersion,
+            reservation.expiresAt
+        );
 
     res.status(201).json({ status: "success", data: reservation });
 });
 
 // [ECOM-04] Calculate Checkout Totals, Coupon & GST
 router.post("/checkout/calculate", authenticate, (req, res) => {
-    const { cartId, couponCode, shippingAddress } = req.body;
-    const cart = db.carts[cartId] || { cartId, currency: "INR", itemsSubtotal: 10000.00 };
+    const { cartId, couponCode, shippingAddress } = req.body || {};
+    const cart = sqlite.prepare("SELECT * FROM carts WHERE cartId = ?").get(cartId ?? "") || {
+        cartId,
+        currency: "INR",
+        itemsSubtotal: 10000.00
+    };
     const itemsSubtotal = cart.itemsSubtotal;
 
     let discountApplied = null;
     let discountAmount = 0.0;
 
     if (couponCode) {
-        const coupon = db.coupons[couponCode];
+        const coupon = sqlite.prepare("SELECT * FROM coupons WHERE code = ?").get(couponCode);
         if (!coupon || !coupon.active || itemsSubtotal < coupon.minOrder) {
             return res.status(400).json({
                 status: "error",
@@ -352,7 +407,7 @@ router.post("/checkout/calculate", authenticate, (req, res) => {
 
 // [ECOM-05] Create Idempotent Order Payment
 router.post("/payments", authenticate, enforceIdempotency, (req, res) => {
-    const { orderId, amount, currency } = req.body;
+    const { orderId, amount, currency } = req.body || {};
     if (!orderId || typeof amount !== "number" || amount <= 0) {
         return res.status(400).json({ status: "error", code: "INVALID_PAYMENT_REQUEST", message: "Valid orderId and positive amount are required." });
     }
@@ -386,18 +441,21 @@ router.post("/webhooks/payment", (req, res) => {
         });
     }
 
-    const { eventId, data } = req.body;
-    if (!db.processedWebhooks.includes(eventId)) {
-        db.processedWebhooks.push(eventId);
-        if (data?.orderId && db.orders[data.orderId]) {
-            db.orders[data.orderId].status = "CONFIRMED";
+    const { eventId, data } = req.body || {};
+    const alreadyProcessed = sqlite.prepare("SELECT eventId FROM processed_webhooks WHERE eventId = ?").get(eventId ?? "");
+    if (!alreadyProcessed && eventId) {
+        sqlite.prepare("INSERT INTO processed_webhooks (eventId) VALUES (?)").run(eventId);
+        if (data?.orderId) {
+            sqlite.prepare("UPDATE orders SET status = 'CONFIRMED' WHERE orderId = ?").run(data.orderId);
         }
     }
+
+    const order = data?.orderId ? sqlite.prepare("SELECT status FROM orders WHERE orderId = ?").get(data.orderId) : null;
 
     res.json({
         received: true,
         eventId,
-        orderStatusUpdatedTo: db.orders[data?.orderId]?.status || "CONFIRMED"
+        orderStatusUpdatedTo: order?.status || "CONFIRMED"
     });
 });
 
@@ -412,12 +470,12 @@ const ALLOWED_TRANSITIONS = {
 };
 
 router.patch("/orders/:orderId/status", authenticate, requireRole("store_ops"), (req, res) => {
-    const order = db.orders[req.params.orderId];
+    const order = sqlite.prepare("SELECT * FROM orders WHERE orderId = ?").get(req.params.orderId);
     if (!order) {
         return res.status(404).json({ status: "error", code: "ORDER_NOT_FOUND", message: "Order not found." });
     }
 
-    const { targetStatus, trackingNumber, carrier, notes } = req.body;
+    const { targetStatus, trackingNumber, carrier, notes } = req.body || {};
     if (!ALLOWED_TRANSITIONS[order.status]?.includes(targetStatus)) {
         return res.status(409).json({
             status: "error",
@@ -435,15 +493,19 @@ router.patch("/orders/:orderId/status", authenticate, requireRole("store_ops"), 
     }
 
     const previousStatus = order.status;
-    order.status = targetStatus;
-    order.auditLog.push({ from: previousStatus, to: targetStatus, by: req.user.userId, notes, at: new Date().toISOString() });
+    const auditLog = JSON.parse(order.auditLog || "[]");
+    auditLog.push({ from: previousStatus, to: targetStatus, by: req.user.userId, notes, at: new Date().toISOString() });
+
+    sqlite
+        .prepare("UPDATE orders SET status = ?, auditLog = ? WHERE orderId = ?")
+        .run(targetStatus, JSON.stringify(auditLog), order.orderId);
 
     res.json({
         status: "success",
         data: {
             orderId: order.orderId,
             previousStatus,
-            currentStatus: order.status,
+            currentStatus: targetStatus,
             trackingNumber: trackingNumber || null,
             carrier: carrier || null,
             updatedBy: req.user.userId,
@@ -465,35 +527,40 @@ router.post("/products/bulk", authenticate, requireRole("store_ops"), (req, res)
     let succeeded = 0;
     let failed = 0;
 
+    const findBySku = sqlite.prepare("SELECT * FROM products WHERE sku = ?");
+    const updateProduct = sqlite.prepare("UPDATE products SET name = ?, price = ?, availableStock = ? WHERE sku = ?");
+    const insertProduct = sqlite.prepare(
+        "INSERT INTO products (productId, sku, name, category, price, currency, availableStock, stockVersion, rating) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    );
+
     const results = items.map((item, index) => {
         if (!item.sku || !item.name || typeof item.price !== "number" || item.price <= 0) {
             failed++;
             return { index, sku: item.sku || null, status: "FAILED", error: "price must be greater than 0 and sku/name are required" };
         }
 
-        const existing = db.products.find((p) => p.sku === item.sku);
+        const existing = findBySku.get(item.sku);
         if (existing) {
-            existing.name = item.name;
-            existing.price = item.price;
-            existing.availableStock = item.stock ?? existing.availableStock;
+            updateProduct.run(item.name, item.price, item.stock ?? existing.availableStock, item.sku);
             succeeded++;
             return { index, sku: item.sku, status: "UPDATED", productId: existing.productId };
         }
 
-        const newProduct = {
-            productId: `PRD-${1100 + db.products.length}`,
-            sku: item.sku,
-            name: item.name,
-            category: item.category || "general",
-            price: item.price,
-            currency: "USD",
-            availableStock: item.stock ?? 0,
-            stockVersion: 1,
-            rating: 0
-        };
-        db.products.push(newProduct);
+        const count = sqlite.prepare("SELECT COUNT(*) AS count FROM products").get().count;
+        const newProductId = `PRD-${1100 + count}`;
+        insertProduct.run(
+            newProductId,
+            item.sku,
+            item.name,
+            item.category || "general",
+            item.price,
+            "USD",
+            item.stock ?? 0,
+            1,
+            0
+        );
         succeeded++;
-        return { index, sku: item.sku, status: "CREATED", productId: newProduct.productId };
+        return { index, sku: item.sku, status: "CREATED", productId: newProductId };
     });
 
     res.status(207).json({
@@ -519,7 +586,10 @@ router.get("/orders/export", authenticate, requireRole("store_ops"), (req, res) 
         });
     }
 
-    const filtered = Object.values(db.orders).filter((o) => (!status || o.status === status));
+    const filtered = status
+        ? sqlite.prepare("SELECT * FROM orders WHERE status = ?").all(status)
+        : sqlite.prepare("SELECT * FROM orders").all();
+
     const header = "orderId,customerEmail,status,grandTotal,createdAt";
     const rows = filtered.map((o) =>
         [o.orderId, o.customerEmail, o.status, o.grandTotal.toFixed(2), o.createdAt].map(sanitizeCsvCell).join(",")

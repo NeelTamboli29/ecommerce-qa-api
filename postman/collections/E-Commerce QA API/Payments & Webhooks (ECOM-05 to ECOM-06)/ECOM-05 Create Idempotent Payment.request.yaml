@@ -1,0 +1,20 @@
+$kind: http-request
+url: "{{baseUrl}}/ecommerce/payments"
+method: POST
+headers:
+  Content-Type: application/json
+  Idempotency-Key: "{{idempotencyKey}}"
+body:
+  type: json
+  content: |-
+    {
+      "orderId": "ORD-2026-8841",
+      "amount": 10030.0,
+      "currency": "INR"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{buyerToken}}"
+settings: {}
+order: 1000

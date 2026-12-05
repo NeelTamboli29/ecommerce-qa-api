@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{baseUrl}}/ecommerce/products?q=keyboard&category=peripherals&sort=-price&page=1&limit=10"
+method: GET
+queryParams:
+  q: keyboard
+  category: peripherals
+  sort: -price
+  page: "1"
+  limit: "10"
+auth:
+  type: bearer
+  credentials:
+    token: "{{buyerToken}}"
+settings: {}
+order: 1000

@@ -1,0 +1,25 @@
+$kind: http-request
+url: "{{baseUrl}}/ecommerce/auth/signup"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Neel Tamboli",
+      "email": "neel@storefront.test",
+      "password": "NeelPassword@2026",
+      "phone": "+91-9876543210"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const res = pm.response.json();
+      if (pm.response.code === 201 && res?.data?.accessToken) {
+        pm.collectionVariables.set("buyerToken", res.data.accessToken);
+        if (pm.environment.name) pm.environment.set("buyerToken", res.data.accessToken);
+      }
+    language: text/javascript
+settings: {}
+order: 500

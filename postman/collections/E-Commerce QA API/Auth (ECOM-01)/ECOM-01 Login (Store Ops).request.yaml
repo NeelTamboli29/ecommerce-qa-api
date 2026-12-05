@@ -1,0 +1,24 @@
+$kind: http-request
+url: "{{baseUrl}}/ecommerce/auth/login"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "ops.lead@storefront.test",
+      "password": "StrongPassword@2026",
+      "roleScope": "store_ops"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const res = pm.response.json();
+      if (pm.response.code === 200 && res?.data?.accessToken) {
+        pm.collectionVariables.set("opsToken", res.data.accessToken);
+        if (pm.environment.name) pm.environment.set("opsToken", res.data.accessToken);
+      }
+    language: text/javascript
+settings: {}
+order: 2000

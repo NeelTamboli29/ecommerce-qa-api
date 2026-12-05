@@ -1,7 +1,7 @@
 // Express entry point, JSON parser, and route mounting
 import express from "express";
 import ecommerceRoutes from "./routes/ecommerce-routes.js";
-import { resetDatabase } from "./data/seed-store.js";
+import { resetDatabase, sqlite } from "./data/seed-store.js";
 
 const app = express();
 const startTime = Date.now();
@@ -34,10 +34,11 @@ app.get("/api/v1/test/simulate", async (req, res) => {
 
 // QA Utility: Health Check
 app.get("/api/v1/health", (req, res) => {
+    sqlite.prepare("SELECT 1").get();
     res.json({
         status: "UP",
         uptimeSeconds: Math.floor((Date.now() - startTime) / 1000),
-        dependencies: { database: "CONNECTED", cache: "CONNECTED" }
+        dependencies: { database: "SQLITE_CONNECTED", cache: "SQLITE_CONNECTED" }
     });
 });
 

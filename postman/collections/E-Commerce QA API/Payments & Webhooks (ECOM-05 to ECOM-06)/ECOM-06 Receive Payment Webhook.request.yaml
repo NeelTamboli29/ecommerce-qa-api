@@ -1,0 +1,27 @@
+$kind: http-request
+url: "{{baseUrl}}/ecommerce/webhooks/payment"
+method: POST
+headers:
+  Content-Type: application/json
+  X-Webhook-Signature: "{{webhookSignature}}"
+body:
+  type: json
+  content: |-
+    {
+      "eventId": "evt_2026_001",
+      "type": "payment.captured",
+      "data": {
+        "orderId": "ORD-2026-8841",
+        "paymentId": "PAY-100001"
+      }
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      const raw = pm.request.body?.raw || "{}";
+      const canonical = JSON.stringify(JSON.parse(raw));
+      const sig = "sha256=" + CryptoJS.HmacSHA256(canonical, "whsec_ecommerce_test_2026").toString(CryptoJS.enc.Hex);
+      pm.collectionVariables.set("webhookSignature", sig);
+    language: text/javascript
+settings: {}
+order: 2000

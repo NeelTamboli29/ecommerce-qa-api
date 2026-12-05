@@ -1,0 +1,13 @@
+$kind: http-request
+url: "{{baseUrl}}/test/reset"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "seedProfile": "default_regression"
+    }
+settings: {}
+order: 2000
